@@ -2,29 +2,125 @@
 
 
 .widgetMesa{
-
-
     width: 200px;
     height: 200px;
-    border-radius: 5px;
-    border: solid #111 1px;
+    border-radius: 8px;
+    border: 1px solid #333;
     cursor: pointer;
-    text-align: center;
     pointer-events: auto;
     position: relative;
-
     display: flex;
     flex-direction: column;
-    padding: 10px;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 16px 12px 18px;
     box-sizing: border-box;
-    
+    text-align: center;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.widgetMesa.mesa--move-disabled {
+    pointer-events: none;
+    opacity: 0.45;
+}
+
+.widgetMesa.mesaMoveIndicator--target {
+    background: rgba(46, 204, 113, 0.9);
+    color: #0c331d;
+    border: 2px solid rgba(46, 204, 113, 0.8);
+}
+
+.widgetMesa.mesa--move-source {
+    box-shadow: 0 0 12px rgba(255, 165, 0, 0.9);
+    border: 2px solid rgba(255, 165, 0, 0.8);
+}
+
+.widgetMesa:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(0,0,0,0.15);
+}
+
+.mesaHeader {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-height: 58px;
+    text-transform: none;
+}
+
+.estadoMesa {
+    font-weight: 700;
+    font-size: 0.95rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.ventaTag {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: rgba(0, 0, 0, 0.75);
+}
+
+.timer {
+    font-size: 0.9rem;
+    margin: 4px 0 4px;
+}
+
+.deliveryTime {
+    font-size: 0.85rem;
+    color: #222;
+    margin-top: auto;
+}
+
+.mesaBody {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    width: 100%;
+    padding-top: 8px;
+}
+
+.mesaMoveSourceMessage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.78);
+    color: #fff;
+    font-size: 0.9rem;
+    text-align: center;
+    width: 100%;
+}
+
+.mesaMoveSourceMessage button {
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-weight: 600;
+    cursor: pointer;
+    background: #fff;
+    color: #222;
+}
+
+.mesaMoveSourceMessage button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 .nombreMesa{
-
-    margin-top: 30%;
-    font-size: 30px;
-
+    font-size: 1.7rem;
+    font-weight: 700;
+    margin: 0;
+    text-transform: lowercase;
 }
 
 
@@ -66,6 +162,42 @@
 
 }
 
+.mesaUpdatingOverlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.82);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-weight: 600;
+    color: #222;
+    border-radius: 5px;
+    z-index: 20;
+}
+
+.mesaSpinner {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 3px solid rgba(0,0,0,0.15);
+    border-top-color: #ff7a00;
+    animation: mesaSpin 0.9s linear infinite;
+}
+
+@keyframes mesaSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.mesaUpdatingText {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
 
 .opcionMesa{
     padding:10px;
@@ -91,7 +223,22 @@
     .widgetMesa{
         width: 150px;
         height: 150px;
+        padding: 12px 10px;
+    }
 
+    .mesaHeader {
+        min-height: 36px;
+        gap: 0;
+    }
+
+    .nombreMesa {
+        font-size: 1.35rem;
+        margin-top: 0;
+    }
+
+    .mesaBody {
+        padding-top: 0;
+        gap: 2px;
     }
 
     .menuOpciones{

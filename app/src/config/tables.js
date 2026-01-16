@@ -3,8 +3,10 @@ import Table from "../utils/table.js";
 export const fieldTypes = ["number", "int", "combo", "pseudocombo", "bool", "phone", "id", "text"];
 
 export const saleOptions = ["Comer Aquí", "Para llevar", "Delivery"];
+export const deliveryPrice = 5; // Precio del delivery en $
 export const cityOptions = ["Barcelona", "Lechería", "Puerto la Cruz", "Guanta"];
 export const userRoles = ["Administrador", "Usuario"];
+export const tableOptions = Array.from({ length: 20 }, (_, index) => `mesa ${index + 1}`);
 
 export const phonePrefixes = ["0414", "0424", "0416", "0426", "0412", "0422"];
 export const idTypes = ["V-", "J-", "E-"];
@@ -47,6 +49,6 @@ export const tables = [
     new Table("Contornos", "side-dish", dishFields, dishDbFields),
     new Table("Productos","product", dishFields, dishDbFields),
     new Table("Repartidores","deliverymen", deliverymenFields, deliverymenDbFields),
-    new Table("Usuarios","users", usersFields, usersDbFields),
+    new Table("Usuarios","users", usersFields, usersDbFields)
 ];
 

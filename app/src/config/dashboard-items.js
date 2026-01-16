@@ -26,4 +26,11 @@ export const dashboardItems = [
         isForAdminOnly: true,
         subItems: [ new DashboardSubItem('Control', 'Usuarios', 'Control de Usuarios') ] 
     },
+    {
+        title: "Configuración",
+        subItems: [ 
+            new DashboardSubItem('Dashboard', 'TipoCambio', 'Dólar BCV', false, ["Administrador", "Usuario"]) 
+        ],
+        allowedRoles: ["Administrador", "Usuario"]
+    }
 ];

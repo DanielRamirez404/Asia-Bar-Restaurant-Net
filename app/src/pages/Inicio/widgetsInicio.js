@@ -1,13 +1,17 @@
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import "./widgetsInicioCss/Mesa.css"
 /*import "./widgetsInicioCss/RecienAgregado.css"*/
 import "./widgetsInicioCss/MasVendidos.css"
 import "./widgetsInicioCss/PedidoTicket.css"
-import {InformacionDelProductoModal, InformacionDelPedidoModal} from "./modalesInicio.js"
-import { useNavigate } from "react-router-dom"; 
+import {InformacionDelProductoModal } from "./modalesInicio.js"
+import { useNavigate } from 'react-router-dom';
+import { routes } from '../../config/routes.js'; 
+import { updateTableStatus, getSaleDetails, moveTableOccupancy } from '../../utils/api.js';
+import { errorAlert, saleAlert } from "../../utils/alerts.js";
 
 import { Info, ReceiptText } from "lucide-react";
-
+import SessionContext from "../../context/session.js";
+import { Roles } from "../../config/roles.js";
 
 
 // Estas constantes solo estan para las pruebas
@@ -40,94 +44,289 @@ const DatosPedidoPrueba = {
 
 }
 
-export function Mesa({nombre, onOpen}){
-
-   const [estado,setEstado] = useState("desocupada");
-   const [temporizador,setTemporizador] = useState(0);
-   const [mostrarOpciones, setMostrarOpciones] = useState(false);
+export function Mesa({ nombre, data, onOpen, onRefresh, moveRequest, onStartMove, onCancelMove, onSelectMoveTarget, isMoveInProgress }){
 
    const navigate = useNavigate();
+   const [mostrarOpciones, setMostrarOpciones] = useState(false);
+   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+   const [isUpdating, setIsUpdating] = useState(false);
+   const [isLoadingInfo, setIsLoadingInfo] = useState(false);
+   const widgetRef = useRef(null);
+   const { session } = useContext(SessionContext);
+   const userRole = session?.rol;
 
-   const handleOrdenar = (e) => {
-      const session = JSON.parse(localStorage.getItem('session'));
-      console.log("Tipo de cuenta actual:", session?.accountType);
-      console.log("Navegando a /informacion_venta");
-      navigate('/informacion_venta');
-  };
-   
+   const estado = data?.Status ?? "desocupada";
+   const timerStart = useMemo(() => data?.TimerStart ? new Date(data.TimerStart) : null, [data?.TimerStart]);
+   const deliveryTimeSeconds = data?.DeliveryTimeSeconds ?? null;
+   const saleId = data?.SaleID ?? null;
+   const normalizedName = nombre?.toLowerCase();
+   const isMoveActive = Boolean(moveRequest);
+   const isSourceInMove = moveRequest?.from === normalizedName;
+   const canMoveTable = (estado === "ordenada" || estado === "consumiendo") && userRole === Roles['admin'];
+   const canBeMoveTarget = isMoveActive && !isSourceInMove && estado === "desocupada";
+   const isDisabledDuringMove = isMoveActive && !isSourceInMove && !canBeMoveTarget;
 
-   const formatearTimer = (totalSegundos) => {
+   const estadoLabel = {
+      desocupada: "Desocupada",
+      ocupada: "Ocupada",
+      ordenada: "Orden lista",
+      consumiendo: "Consumiento"
+   }[estado] || "Desconocida";
+
+   const formatearTimer = (totalSegundos = 0) => {
       const horas = Math.floor(totalSegundos/3600);
       const minutos = Math.floor((totalSegundos%3600)/60);
       const segundos = totalSegundos%60;
       return  `${horas.toString().padStart(2,"0")}:${minutos.toString().padStart(2,"0")}:${segundos.toString().padStart(2,"0")}`;
    };
 
-   
    useEffect(()=>{
-      let intervalo;
-      if (estado === "ordenada"){
-         intervalo = setInterval(()=>{
-            setTemporizador((prev)=> prev +1);
-         },1000);
-      } else {
-         setTemporizador(0);
+      if (estado !== "ordenada" || !timerStart || Number.isNaN(timerStart.getTime())){
+         setElapsedSeconds(0);
+         return;
       }
+
+      const tick = () => {
+         const diff = Math.max(0, Math.floor((Date.now() - timerStart.getTime())/1000));
+         setElapsedSeconds(diff);
+      };
+
+      tick();
+      const intervalo = setInterval(tick, 1000);
       return () => clearInterval(intervalo);
+   }, [estado, timerStart]);
 
-
-   }, [estado]);
-
-   const clickMesa = () =>{
-      console.log("mesa clickeada, estado:",estado);
-      console.log("antes de cambiar a mostrar opciones:",mostrarOpciones);
-      setMostrarOpciones(!mostrarOpciones);
-      console.log("despues de mostra opciones", !mostrarOpciones);
+   const toggleMenu = () => {
+      if (isUpdating || isMoveActive) return;
+      setMostrarOpciones(prev => !prev);
    };
-   const cambiarEstado = (nuevoEstado) => {
-      setEstado(nuevoEstado);
-      setMostrarOpciones(false);
+
+   const handleWidgetClick = () => {
+      if (isUpdating) return;
+
+      if (isMoveActive) {
+         if (isSourceInMove) {
+            return;
+         }
+
+         if (canBeMoveTarget && !isMoveInProgress) {
+            onSelectMoveTarget?.(normalizedName);
+         }
+         return;
+      }
+
+      toggleMenu();
    };
-   
-   
+
+   useEffect(() => {
+      if (!mostrarOpciones) return;
+
+      const handleOutsideClick = (event) => {
+         if (!widgetRef.current) return;
+         if (!widgetRef.current.contains(event.target)) {
+            setMostrarOpciones(false);
+         }
+      };
+
+      document.addEventListener('mousedown', handleOutsideClick);
+      document.addEventListener('touchstart', handleOutsideClick);
+
+      return () => {
+         document.removeEventListener('mousedown', handleOutsideClick);
+         document.removeEventListener('touchstart', handleOutsideClick);
+      };
+   }, [mostrarOpciones]);
+
+   const sendStatusUpdate = async (status, extraPayload = {}) => {
+      if (!normalizedName) return;
+      setIsUpdating(true);
+      try {
+         await updateTableStatus(normalizedName, { status, ...extraPayload });
+         await onRefresh?.();
+      } catch (error) {
+         console.error("No se pudo actualizar la mesa", error);
+         errorAlert("Error", "No se pudo actualizar la mesa. Inténtalo nuevamente.");
+      } finally {
+         setIsUpdating(false);
+         setMostrarOpciones(false);
+      }
+   };
+
+   const handleOrdenar = async (e) => {
+      e.stopPropagation();
+
+      if (estado === "consumiendo") {
+         await sendStatusUpdate("ocupada", { saleId: null });
+      }
+
+      navigate(routes['Informacion de Venta'], { 
+         state: { 
+            fromTable: true, 
+            tableName: nombre 
+         } 
+      });
+   };
+
+   const handleOcupar = async (e) => {
+      e.stopPropagation();
+      await sendStatusUpdate("ocupada", { saleId: null });
+   };
+
+   const handleDesocupar = async (e) => {
+      e.stopPropagation();
+      await sendStatusUpdate("desocupada");
+   };
+
+   const handlePedidoEntregado = async (e) => {
+      e.stopPropagation();
+      await sendStatusUpdate("consumiendo");
+   };
+
+   const handleInfo = async (e) => {
+      e.stopPropagation();
+
+      if (!saleId) {
+         errorAlert("Pedido", "Esta mesa no tiene una venta vinculada todavía.");
+         return;
+      }
+
+      setIsLoadingInfo(true);
+      try {
+         const fetched = await getSaleDetails(saleId);
+         if (!fetched) {
+            throw new Error("No se encontraron datos de la venta");
+         }
+
+         const client = {
+            id: fetched.ClientIdDocument,
+            name: fetched.ClientName
+         };
+
+         const products = Array.isArray(fetched.products) ? fetched.products : [];
+         const productsArray = products.map((product) => ([
+            product.Name || "Sin nombre",
+            Number.parseFloat(product.Price || 0).toFixed(2),
+            product.Quantity || 0
+         ]));
+
+         saleAlert(
+            fetched.ID || 'N/A',
+            client,
+            fetched.Type || 'No especificado',
+            productsArray,
+            fetched.DeliverymanName || null,
+            fetched.Address || null,
+            fetched.TableNumber || null,
+            fetched.Note || null,
+            fetched.PaymentMethod || null,
+            fetched.TotalBs ?? null
+         );
+      } catch (error) {
+         console.error("No se pudo obtener la información del pedido", error);
+         errorAlert("Pedido", "No se pudo cargar la información del pedido. Inténtalo nuevamente.");
+      } finally {
+         setIsLoadingInfo(false);
+      }
+   };
+
+   const mostrarMenu = mostrarOpciones && !isUpdating;
+
    return (
-      <div className={`widgetMesa ${estado}`} onClick={clickMesa}>
-         <p className="nombreMesa">{nombre}</p>
-         {estado === "ordenada" && <p className="timer">🕐 {formatearTimer(temporizador)} </p>}
+      <div
+         className={[`widgetMesa ${estado}`,
+            isSourceInMove ? 'mesa--move-source' : '',
+            canBeMoveTarget ? 'mesa--move-target' : '',
+            isDisabledDuringMove ? 'mesa--move-disabled' : ''
+         ].filter(Boolean).join(' ')}
+         onClick={handleWidgetClick}
+         ref={widgetRef}
+      >
+         {!isSourceInMove && (
+            <div className="mesaHeader">
+               <span className="estadoMesa">{estadoLabel}</span>
+               {saleId && <span className="ventaTag">Orden #{saleId}</span>}
+            </div>
+         )}
 
-         {mostrarOpciones && (
-            <div className="menuOpciones">
+         <div className="mesaBody">
+            <p className="nombreMesa">{nombre}</p>
+            {isSourceInMove ? (
+               <div className="mesaMoveSourceMessage">
+                  <p>Selecciona una mesa desocupada</p>
+                  <button type="button" onClick={onCancelMove} disabled={isMoveInProgress}>Cancelar</button>
+               </div>
+            ) : (
+               <>
+                  {estado === "ordenada" && (
+                     <p className="timer">⏱ {formatearTimer(elapsedSeconds)}</p>
+                  )}
+
+                  {estado === "consumiendo" && Number.isFinite(deliveryTimeSeconds) && (
+                     <p className="deliveryTime">Tiempo hasta entrega: {formatearTimer(deliveryTimeSeconds)}</p>
+                  )}
+               </>
+            )}
+         </div>
+
+         {canBeMoveTarget && (
+            <div className="mesaMoveIndicator mesaMoveIndicator--target">
+               <p>Haz clic para mover aquí</p>
+            </div>
+         )}
+
+         {mostrarMenu && (
+            <div className="menuOpciones" onClick={(e) => e.stopPropagation()}>
                {estado === "desocupada" && (
-                  <button className="opcionMesa" onClick={() => cambiarEstado("ocupada")}>Ocupada</button>
+                  <button className="opcionMesa" type="button" onClick={handleOcupar} disabled={isUpdating}>Ocupar</button>
                )}
+
                {estado === "ocupada" && (
                   <>
-                     <button className="opcionMesa" onClick={() => cambiarEstado("desocupada")}>Desocupar</button>
-                     <button
-                        className="opcionMesa"
-                        type="button"
-                        onClick={handleOrdenar} // <-- Aquí usas la función
-                     >
-                        Ordenar
-                     </button>
-                  </>
-               )}
-               {estado === "ordenada" && (
-                  <>
-                     <button className="opcionMesa" onClick={() => cambiarEstado("ocupada")}>Orden completa</button>
-                     <button className="opcionMesa" onClick={() => cambiarEstado("desocupada")}>Desocupar</button>
-                     <button className="opcionMesa" onClick={() => onOpen(<InformacionDelPedidoModal datosPedido={DatosPedidoPrueba}/>)}><Info size={20} /></button>
+                     <button className="opcionMesa" type="button" onClick={handleOrdenar} disabled={isUpdating}>Ordenar</button>
+                     <button className="opcionMesa" type="button" onClick={handleDesocupar} disabled={isUpdating}>Desocupar</button>
                   </>
                )}
 
-</div>
+               {estado === "ordenada" && (
+                  <>
+                     <button className="opcionMesa" type="button" onClick={handlePedidoEntregado} disabled={isUpdating}>Pedido entregado</button>
+                     <button className="opcionMesa" type="button" onClick={handleDesocupar} disabled={isUpdating}>Desocupar</button>
+                     <button className="opcionMesa info" type="button" onClick={handleInfo}>
+                        <Info size={18} />
+                     </button>
+                     {canMoveTable && (
+                        <button className="opcionMesa" type="button" onClick={() => onStartMove?.(nombre)} disabled={isUpdating || isMoveActive}>
+                           Mover mesa
+                        </button>
+                     )}
+                  </>
+               )}
+
+               {estado === "consumiendo" && (
+                  <>
+                     <button className="opcionMesa" type="button" onClick={handleOrdenar} disabled={isUpdating}>Ordenar</button>
+                     <button className="opcionMesa" type="button" onClick={handleDesocupar} disabled={isUpdating}>Desocupar</button>
+                     {canMoveTable && (
+                        <button className="opcionMesa" type="button" onClick={() => onStartMove?.(nombre)} disabled={isUpdating || isMoveActive}>
+                           Mover mesa
+                        </button>
+                     )}
+                  </>
+               )}
+            </div>
+         )}
+
+         {(isUpdating || isLoadingInfo) && (
+            <div className="mesaUpdatingOverlay" aria-live="polite">
+               <span className="mesaSpinner" aria-hidden="true"></span>
+               <span className="mesaUpdatingText">{isUpdating ? "Actualizando…" : "Cargando info…"}</span>
+            </div>
          )}
       </div>
    );
 }
 
-
-
+// ... rest of the code remains the same ...
 
 
 
@@ -202,7 +401,22 @@ export function MasVendidos({top, nombre, srcImg, precio, totalVentas, onOpen}){
 
 
 
-export function PedidoTicket({numeroPedido, clientName, totalProductos, tipoDePedido, totalTicket, onOpen, onPrint}){
+export function PedidoTicket({
+   numeroPedido,
+   clientName,
+   totalProductos,
+   tipoDePedido,
+   mesa,
+   totalTicket,
+   onOpen,
+   onPrint
+}){
+
+   const esParaComerAqui = tipoDePedido && 
+      (tipoDePedido.toLowerCase().includes('comer') || 
+       tipoDePedido.toLowerCase().includes('aquí'));
+
+   const totalUsdNumber = Number(totalTicket ?? 0);
 
    return (
 
@@ -212,9 +426,12 @@ export function PedidoTicket({numeroPedido, clientName, totalProductos, tipoDePe
             <h3 className="numeroDePedido">Pedido N° {numeroPedido}</h3>
             <span className="NombreComprador">{clientName}</span>
             <span className="tipoDePedidoTicket">Tipo de pedido: {tipoDePedido}</span>
+            {esParaComerAqui && mesa && (
+               <span className="mesaTicket">Mesa: {mesa}</span>
+            )}
          </div>
 
-         <span className="totalTicket">{Number.parseFloat(totalTicket).toFixed(2)}$</span>
+         <span className="totalTicket">{totalUsdNumber.toFixed(2)}$</span>
 
          <div className="contenedorBtnPedidoTicket">
             <button className="botonInformacionTicket" onClick={() => onOpen()}>
@@ -228,5 +445,6 @@ export function PedidoTicket({numeroPedido, clientName, totalProductos, tipoDePe
       </div>
 
    )
+
 
 }

@@ -63,6 +63,17 @@ export const getRegisterData = async function(tableName, id) {
     return data;
 }
 
+export const getSaleDetails = async function(id) {
+    let data = null;
+
+    await api_fetch({
+        endpoint: `sales/details/${id}`,
+        method: 'GET',
+    }).then(res => { data = res; })
+
+    return data;
+}
+
 export const getTableData = async function(tableName, searchQuery = null) {
     let data = [];
 
@@ -72,6 +83,44 @@ export const getTableData = async function(tableName, searchQuery = null) {
     }).then(res => { data = getParsedData(res); })
 
     return data;
+}
+
+export const getTablesStatus = async function() {
+    let data = [];
+
+    await api_fetch({
+        endpoint: "tables",
+        method: 'GET',
+    }).then(res => { data = res; })
+
+    return data;
+}
+
+export const updateTableStatus = async function(name, payload) {
+    if (!name) {
+        return;
+    }
+
+    return api_fetch({
+        endpoint: `tables/${encodeURIComponent(name)}`,
+        method: 'PUT',
+        body: payload,
+    });
+}
+
+export const moveTableOccupancy = async function(fromName, toName) {
+    if (!fromName || !toName) {
+        return;
+    }
+
+    return api_fetch({
+        endpoint: 'tables/move',
+        method: 'POST',
+        body: {
+            fromName: fromName.trim().toLowerCase(),
+            toName: toName.trim().toLowerCase()
+        }
+    });
 }
 
 export const onCreate = function(e, tableName, getData, onDone) {
@@ -162,8 +211,8 @@ export const getDishData = async function(tableName) {
             return;
 
         for (const object of res) {
-            const { Name, Price, Availability } = object;
-            data.push([ Name, Price, Availability ]);
+            const { Name, Price, Availability, Description } = object;
+            data.push([ Name, Price, Availability, Description || '' ]);
         }
     });
 
@@ -215,6 +264,26 @@ export const findClient = async function(id) {
     })
 
     return found;
+}
+
+export const updateClientAddress = async function(clientId, clientName, address, phone) {
+    try {
+        await api_fetch({
+            endpoint: `clients/${clientId}`,
+            method: 'PUT',
+            body: {
+                iddocument: clientId,
+                name: clientName,
+                address: address,
+                phone: phone || ''
+            }
+        });
+        console.log(`Dirección actualizada para cliente ${clientId}: ${address}`);
+        return true;
+    } catch (error) {
+        console.error('Error al actualizar dirección del cliente:', error);
+        return false;
+    }
 }
 
 
